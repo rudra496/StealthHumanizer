@@ -68,7 +68,7 @@
     "@vitest/coverage-v8": "^5.1.1",
     "autoprefixer": "^10.7.1",
     "eslint": "^9.0.0",
-    "eslint-config-next": "^16.5.0",
+    "eslint-config-next": "^16.5.1",
     "postcss": "^8.5.25",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
