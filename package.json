@@ -51,7 +51,7 @@
   "dependencies": {
     "dotenv": "^18.0.10",
     "jspdf": "^4.2.1",
-    "lucide-react": "^1.88.0",
+    "lucide-react": "^1.89.0",
     "mammoth": "^1.13.1",
     "next": "16.5.1",
     "pdfjs-dist": "^6.5.438",
