@@ -6,7 +6,7 @@ const socials = [
   { name: 'GitHub', href: 'https://github.com/rudra496/StealthHumanizer', icon: Terminal },
   { name: 'LinkedIn', href: 'https://www.linkedin.com/in/rudrasarker', icon: Users },
   { name: 'X', href: 'https://x.com/Rudra496', icon: AtSign },
-  { name: 'YouTube', href: 'https://youtube.com/@rudrasarker9732', icon: Video },
+  { name: 'YouTube', href: 'https://youtube.com/@rudrasarker496', icon: Video },
 ];
 
 export default function Footer() {
