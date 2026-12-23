@@ -6,7 +6,7 @@ import { postprocess } from '@/lib/postprocess';
 import { detectAI } from '@/lib/detector';
 import { ModelProvider, StylePreset } from '@/lib/types';
 import { chooseImprovedRewrite, parseRehumanizedLines, replaceSentencesInText } from '@/lib/rehumanize';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { humanizeWithRudra } from '@/lib/server/rudra-free';
 import { refineAcademicSentences } from '@/lib/academic-inversion';
 
@@ -16,7 +16,7 @@ const _VALID_STYLES = ['academic', 'business', 'creative', 'casual', 'technical'
 export async function POST(request: NextRequest) {
   try {
     // Rate limiting
-    const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
+    const ip = getClientIp(request.headers);
     const rateLimit = checkRateLimit(ip, 15, 60_000); // stricter: 15 req/min for rehumanize
     if (!rateLimit.allowed) {
       return NextResponse.json(
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     if (!Array.isArray(flaggedSentences) || flaggedSentences.length === 0) {
       return NextResponse.json({ success: false, error: 'flaggedSentences is required' }, { status: 400 });
     }
-    const isFreeOrLocal = model === 'rudra-free' || model === 'pro-academic' || model === 'privacy' || model === 'ollama' || model === 'lmstudio' || model === 'vllm';
+    const isFreeOrLocal = model === 'rudra-free' || model === 'pro-academic' || model === 'privacy' || model === 'ollama' || model === 'lm-studio' || model === 'vllm';
     if (!model || (!apiKey && !isFreeOrLocal)) {
       return NextResponse.json({ success: false, error: 'API key is required for this provider' }, { status: 400 });
     }

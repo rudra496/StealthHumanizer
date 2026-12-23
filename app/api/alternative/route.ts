@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { generateAlternatives } from '@/lib/server/providers-runtime';
 import { isCliOnlyProvider } from '@/lib/providers';
 import { getSystemPrompt } from '@/lib/prompts';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(request: NextRequest) {
   try {
     // Rate limiting
-    const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
+    const ip = getClientIp(request.headers);
     const rateLimit = checkRateLimit(ip);
     if (!rateLimit.allowed) {
       return NextResponse.json(

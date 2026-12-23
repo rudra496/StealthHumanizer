@@ -94,19 +94,28 @@ export async function fetchWithRetry(
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    let shouldRetry = false;
 
     try {
       // eslint-disable-next-line no-restricted-syntax -- URL validated against provider allowlist above
       const response = await fetch(url, { ...finalOptions, signal: controller.signal }); // lgtm[js/request-forgery]
-      clearTimeout(timeout);
 
       if (response.status >= 500 && attempt < maxRetries) {
         lastError = new Error(`Server error: ${response.status}`);
-        continue;
+        try {
+          await response.body?.cancel();
+        } catch {}
+        shouldRetry = true;
+      } else {
+        const body = await response.arrayBuffer();
+        const noBodyStatus = response.status === 204 || response.status === 205 || response.status === 304;
+        return new Response(noBodyStatus ? null : body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        });
       }
-      return response;
     } catch (err: unknown) {
-      clearTimeout(timeout);
       if (err instanceof Error && err.name === 'AbortError') {
         lastError = new Error(
           `The provider took over ${Math.round(timeoutMs / 1000)}s to respond and was stopped to avoid a gateway timeout. Try a shorter text, a faster model, or Rudra's Free Usage Model.`
@@ -114,11 +123,39 @@ export async function fetchWithRetry(
       } else {
         lastError = err instanceof Error ? err : new Error('Network error');
       }
-      if (attempt < maxRetries) continue;
+      shouldRetry = attempt < maxRetries;
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    if (shouldRetry) {
+      await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
     }
   }
 
   throw lastError || new Error('Request failed');
+}
+
+export function sanitizeProviderErrorMessage(message: unknown, secrets: string[] = []): string {
+  if (typeof message !== 'string') return '';
+
+  let sanitized = message
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
+
+  for (const secret of [...secrets].filter((value) => typeof value === 'string' && value.length > 0).sort((a, b) => b.length - a.length)) {
+    sanitized = sanitized.replace(new RegExp(secret.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '[redacted]');
+  }
+
+  sanitized = sanitized
+    .replace(/\bBearer\s+[^\s,;"']+/gi, 'Bearer [redacted]')
+    .replace(/([?&](?:key|api[_-]?key|token)=)[^&#\s]*/gi, '$1[redacted]')
+    .replace(/\b((?:key|api[_-]?key|token)\s*[=:]\s*)[^\s&;,]+/gi, '$1[redacted]')
+    .replace(/\b(?:sk-(?:proj-)?[A-Za-z0-9_-]{8,}|gsk_[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9_-]{8,}|xai-[A-Za-z0-9_-]{8,}|r8_[A-Za-z0-9_-]{8,}|pplx-[A-Za-z0-9_-]{8,}|ya29\.[A-Za-z0-9_-]{8,})\b/gi, '[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return sanitized.slice(0, 300);
 }
 
 // ==================== PROVIDER CONFIGURATIONS ====================
@@ -897,8 +934,8 @@ async function openAICompatibleGenerate(
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    const detail = error.error?.message || error.message || `API error: ${response.status}`;
-    throw new Error(detail);
+    const detail = sanitizeProviderErrorMessage(error.error?.message || error.message, [apiKey]);
+    throw new Error(detail || `API error: ${response.status}`);
   }
 
   const data = await response.json();
@@ -976,7 +1013,8 @@ async function geminiGenerate(
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.error?.message || `Gemini API error: ${response.status}`);
+    const detail = sanitizeProviderErrorMessage(error.error?.message, [apiKey]);
+    throw new Error(detail || `Gemini API error: ${response.status}`);
   }
 
   const data = await response.json();
@@ -1029,7 +1067,8 @@ async function cohereGenerate(
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.message || `Cohere API error: ${response.status}`);
+    const detail = sanitizeProviderErrorMessage(error.message, [apiKey]);
+    throw new Error(detail || `Cohere API error: ${response.status}`);
   }
 
   const data = await response.json();
@@ -1080,7 +1119,8 @@ async function anthropicCompatibleGenerate(
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.error?.message || `Anthropic-compatible API error: ${response.status}`);
+    const detail = sanitizeProviderErrorMessage(error.error?.message, [apiKey]);
+    throw new Error(detail || `Anthropic-compatible API error: ${response.status}`);
   }
 
   const data = await response.json();
@@ -1159,7 +1199,8 @@ async function googleOAuthGenerate(
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.error?.message || `Google OAuth API error: ${response.status}`);
+    const detail = sanitizeProviderErrorMessage(error.error?.message, [apiKey]);
+    throw new Error(detail || `Google OAuth API error: ${response.status}`);
   }
 
   const data = await response.json();
@@ -1204,7 +1245,8 @@ async function commandCodeGenerate(
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.error?.message || `Command Code API error: ${response.status}`);
+    const detail = sanitizeProviderErrorMessage(error.error?.message, [apiKey]);
+    throw new Error(detail || `Command Code API error: ${response.status}`);
   }
 
   const rawText = await response.text();
@@ -1235,6 +1277,7 @@ async function commandCodeGenerate(
 const CLI_RUNTIME_REQUIRED_MESSAGE =
   'CLI-runner providers (claude-code, codex) require the server runtime. ' +
   'Import generateWithProvider from "@/lib/server/providers-runtime" in server-only code.';
+const KEYLESS_LOCAL_PROVIDERS = new Set<ModelProvider>(['ollama', 'lm-studio', 'vllm']);
 
 // OpenCode Go rejects requests without a per-conversation session id
 // (400 MissingSessionID). Each humanize call is its own conversation.
@@ -1252,6 +1295,14 @@ export async function generateWithProvider(
   const providerConfig = getProvider(provider);
   if (!providerConfig) {
     throw new Error(`Unknown provider: ${provider}`);
+  }
+  if (
+    providerConfig.apiUrl &&
+    !isCliOnlyProvider(provider) &&
+    !KEYLESS_LOCAL_PROVIDERS.has(provider) &&
+    !apiKey?.trim()
+  ) {
+    throw new Error('API key is required for this provider. Add it in provider settings and try again.');
   }
 
   const model = options.model || providerConfig.defaultModel;

@@ -224,3 +224,38 @@ describe('grammar gates and register helpers', () => {
       .toContain("I'm");
   });
 });
+
+describe('humanize transform preservation', () => {
+  it('keeps decimal percentages intact during cadence adjustment', () => {
+    expect(applyHumanizeTransforms('Accuracy reached 95.5%.', { style: 'academic' }))
+      .toBe('Accuracy reached 95.5%.');
+  });
+
+  it('preserves an unterminated trailing fragment', () => {
+    expect(applyHumanizeTransforms('The analysis is complete. See Fig. 2', { style: 'academic' }))
+      .toBe('The analysis is complete. See Fig. 2');
+  });
+
+  it('preserves paragraph newlines during cadence adjustment', () => {
+    expect(applyHumanizeTransforms('First point.\n\nSecond point.', { style: 'academic' }))
+      .toBe('First point.\n\nSecond point.');
+  });
+
+  it('does not capitalize prose after non-sentence abbreviations', () => {
+    expect(applyHumanizeTransforms('The examples include e.g. the first case.', { style: 'academic' }))
+      .toBe('The examples include e.g. the first case.');
+    expect(applyHumanizeTransforms('Smith et al. reported the result.', { style: 'academic' }))
+      .toBe('Smith et al. reported the result.');
+  });
+
+  it('does not rewrite content inside URLs, DOIs, or LaTeX math', () => {
+    const output = applyHumanizeTransforms(
+      'We utilize https://example.com/utilize-data and DOI 10.1000/utilize-data with $in order to$ notation.',
+      { style: 'academic' },
+    );
+
+    expect(output).toContain('use https://example.com/utilize-data');
+    expect(output).toContain('DOI 10.1000/utilize-data');
+    expect(output).toContain('$in order to$');
+  });
+});

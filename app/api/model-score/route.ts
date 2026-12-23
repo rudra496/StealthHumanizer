@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { scoreHumanLikeness } from '@/lib/server/model-runtime';
 import { handleApiError } from '@/lib/api-response';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 
 export async function POST(request: NextRequest) {
   try {
     // Rate limiting
-    const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
+    const ip = getClientIp(request.headers);
     const rateLimit = checkRateLimit(ip);
     if (!rateLimit.allowed) {
       return NextResponse.json(
