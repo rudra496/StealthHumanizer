@@ -10,4 +10,5 @@ overrides:
   brace-expansion: ^1.1.21
   semver@6: ^6.3.2
   semver@7: ^7.8.6
+  minimatch@10: ^11.0.8
   minimatch@11: ^11.0.8
