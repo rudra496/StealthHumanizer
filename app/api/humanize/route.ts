@@ -20,7 +20,7 @@ import {
 } from '@/lib/server/humanization-governance';
 import { scoreHumanLikeness } from '@/lib/server/model-runtime';
 import { asyncMapConcurrent } from '@/lib/batch';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { countWords, chunkText } from '@/lib/storage';
 import { buildSentenceResults } from '@/lib/text-utils';
 import { assessSemanticFidelity } from '@/lib/semantic-fidelity';
@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
     const startedAt = Date.now();
 
     // Rate limiting
-    const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
+    const ip = getClientIp(request.headers);
     const rateLimit = checkRateLimit(ip);
     if (!rateLimit.allowed) {
       return NextResponse.json(
@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
     // they are pre-configured. Skip all the provider/cli/apiKey checks.
     const isRudraFree = model === 'rudra-free';
     const isProAcademic = model === 'pro-academic';
-    if (!isRudraFree && !isProAcademic && !apiKey) return NextResponse.json(validationError('invalid_input', 'Missing required fields', requestId), { status: 400 });
+    if (!isRudraFree && !isProAcademic && !apiKey) return NextResponse.json(validationError('invalid_input', 'API key is required for this provider. Add it in provider settings and try again.', requestId), { status: 400 });
     // Reject CLI-only runners on the primary model AND anywhere in the chain —
     // chainModels flows through lib/chain into the CLI-capable runtime, so an
     // unguarded chain entry would otherwise spawn the server's local CLI.

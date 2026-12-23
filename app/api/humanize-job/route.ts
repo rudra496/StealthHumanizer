@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isRudraHumanizerConfigured, rudraFetch } from '@/lib/server/rudra-free';
+import { sanitizeProviderErrorMessage } from '@/lib/providers';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { humanizeJobSchema, logRequestError, parseJsonBody, validationError } from '@/lib/validation';
 
 // Same-origin shuttle for the background-job humanization:
@@ -27,6 +29,14 @@ async function shuttle(path: string, init?: RequestInit): Promise<Response> {
 }
 
 export async function POST(request: NextRequest) {
+  const rateLimit = checkRateLimit(`humanize-job:start:${getClientIp(request.headers)}`, 30, 60_000);
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      validationError('rate_limited', 'Rate limit exceeded. Please try again later.', crypto.randomUUID()),
+      { status: 429 },
+    );
+  }
+
   const parsedRequest = await parseJsonBody(request, humanizeJobSchema);
   if (!parsedRequest.ok) {
     logRequestError(parsedRequest.requestId, parsedRequest.code, parsedRequest.message);
@@ -52,18 +62,28 @@ export async function POST(request: NextRequest) {
     });
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok || !data?.id) {
-      return NextResponse.json(validationError('internal', `Upstream ${upstream.status}: ${JSON.stringify(data).slice(0, 150)}`, requestId), { status: 502 });
+      const message = upstream.status === 429
+        ? 'Upstream is busy (429). Please try again later.'
+        : `Upstream request failed (${upstream.status}). Please try again.`;
+      return NextResponse.json(validationError('internal', message, requestId), { status: 502 });
     }
     return NextResponse.json({ success: true, id: data.id });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Internal error';
     logRequestError(requestId, 'internal', message);
-    return NextResponse.json(validationError('internal', message, requestId), { status: 500 });
+    return NextResponse.json(validationError('internal', 'Upstream request failed (502). Please try again.', requestId), { status: 502 });
   }
 }
 
 export async function GET(request: NextRequest) {
   const requestId = crypto.randomUUID();
+  const rateLimit = checkRateLimit(`humanize-job:status:${getClientIp(request.headers)}`, 120, 60_000);
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      validationError('rate_limited', 'Rate limit exceeded. Please try again later.', requestId),
+      { status: 429 },
+    );
+  }
   if (!isRudraHumanizerConfigured()) {
     logRequestError(requestId, 'internal', 'Rudra Free model is not configured on the server.');
     return NextResponse.json(validationError('internal', 'Rudra Free model is not configured on the server.', requestId), { status: 500 });
@@ -78,10 +98,16 @@ export async function GET(request: NextRequest) {
     if (!upstream.ok) {
       return NextResponse.json(validationError('internal', `Upstream ${upstream.status}`, requestId), { status: 502 });
     }
-    return NextResponse.json({ success: true, ...data });
+    return NextResponse.json({
+      success: true,
+      ...data,
+      ...(typeof data?.error === 'string' && {
+        error: sanitizeProviderErrorMessage(data.error, [KEY]) || 'Upstream request failed',
+      }),
+    });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Internal error';
     logRequestError(requestId, 'internal', message);
-    return NextResponse.json(validationError('internal', message, requestId), { status: 500 });
+    return NextResponse.json(validationError('internal', 'Upstream request failed (502). Please try again.', requestId), { status: 502 });
   }
 }

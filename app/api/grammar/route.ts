@@ -5,7 +5,7 @@ import { GRAMMAR_CHECK_SYSTEM_PROMPT } from '@/lib/prompts';
 import { checkGrammarLocally, normalizeGrammarPayload, parseFirstJsonObject } from '@/lib/grammar';
 import { grammarCheckWithRudra, isRudraHumanizerConfigured } from '@/lib/server/rudra-free';
 import { ModelProvider } from '@/lib/types';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { grammarSchema, logRequestError, parseJsonBody, validationError } from '@/lib/validation';
 
 export async function POST(request: NextRequest) {
@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
   const requestId = parsedRequest.requestId;
   try {
     // Rate limiting
-    const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
+    const ip = getClientIp(request.headers);
     const rateLimit = checkRateLimit(ip);
     if (!rateLimit.allowed) {
       return NextResponse.json(

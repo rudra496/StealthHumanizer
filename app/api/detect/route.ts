@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { detectWithGPTZero } from '@/lib/gptzero';
 import { detectWithRudra, isRudraDetectorConfigured } from '@/lib/server/rudra-free';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 import { detectAI } from '@/lib/detector';
 import { detectSchema, logRequestError, parseJsonBody, validationError } from '@/lib/validation';
 
@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
   const requestId = parsedRequest.requestId;
   try {
     // Rate limiting
-    const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
+    const ip = getClientIp(request.headers);
     const rateLimit = checkRateLimit(ip);
     if (!rateLimit.allowed) {
       return NextResponse.json(

@@ -339,6 +339,26 @@ const ADVERB_VARIATION: Record<string, string> = {
   frequently: 'regularly',
 };
 
+export const URL_DOI_PATTERN = /(?:\b(?:https?:\/\/|www\.)[^\s<>"']+|\b10\.\d{4,9}\/[^\s<>"']+)/gi;
+export const LATEX_MATH_PATTERN = /(?:\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]+?\$)/g;
+
+const NON_SENTENCE_ABBREVIATION = /(?:\b(?:e\.g|i\.e|et al|dr|mr|mrs|ms|prof|vs|etc|fig|no|vol|pp|approx)\.)\s*$/i;
+
+function protectTransformSpans(text: string): { text: string; originals: string[] } {
+  const originals: string[] = [];
+  const pattern = new RegExp(`${URL_DOI_PATTERN.source}|${LATEX_MATH_PATTERN.source}`, 'gi');
+  const protectedText = text.replace(pattern, (match) => {
+    const token = `\uE000${originals.length}\uE001`;
+    originals.push(match);
+    return token;
+  });
+  return { text: protectedText, originals };
+}
+
+function restoreTransformSpans(text: string, originals: string[]): string {
+  return text.replace(/\uE000(\d+)\uE001/g, (_match, index: string) => originals[Number(index)] ?? _match);
+}
+
 /** Adverb-to-adverb variation; walks tokens so negation checks see context. */
 function applyAdverbVariationSafe(text: string, maxSwaps: number): string {
   const tokens = text.split(/(\s+)/);
@@ -360,18 +380,34 @@ function applyAdverbVariationSafe(text: string, maxSwaps: number): string {
 
 /** Natural cadence: give uniform 12–22 word sentences an em-dash break. */
 function applyCadence(s: string): string {
-  const sentences = s.match(/[^.!?]+[.!?]+[\s]*/g) || [s];
+  const sentences: string[] = [];
+  const boundary = /[.!?]+(?=\s|$)/g;
+  let start = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = boundary.exec(s))) {
+    const end = match.index + match[0].length;
+    if (NON_SENTENCE_ABBREVIATION.test(s.slice(start, end))) continue;
+    const whitespace = s.slice(end).match(/^\s+/)?.[0] ?? '';
+    const sentenceEnd = end + whitespace.length;
+    sentences.push(s.slice(start, sentenceEnd));
+    start = sentenceEnd;
+  }
+  if (start < s.length || sentences.length === 0) sentences.push(s.slice(start));
+
   const adjusted = sentences.map((sent) => {
-    const trimmed = sent.trim();
+    const trailing = sent.match(/\s*$/)?.[0] ?? '';
+    const body = trailing ? sent.slice(0, -trailing.length) : sent;
+    const trimmed = body.trim();
     const words = trimmed.split(/\s+/);
     if (words.length >= 12 && words.length <= 22 && !/[—()[\]]/.test(trimmed)) {
       if (/,\s*(?:and|allowing|helping|especially|particularly)\b/i.test(trimmed)) {
-        return trimmed.replace(/,\s*(allowing|helping|especially|particularly)\b/i, ' — $1');
+        return `${trimmed.replace(/,\s*(allowing|helping|especially|particularly)\b/i, ' — $1')}${trailing}`;
       }
     }
-    return trimmed;
+    return `${trimmed}${trailing}`;
   });
-  return adjusted.join(' ');
+  return adjusted.join('');
 }
 
 /**
@@ -440,7 +476,8 @@ export function applyHumanizeTransforms(text: string, opts: HumanizeTransformOpt
   if (!text || !text.trim()) return text;
   const formal = isFormalStyle(opts.style);
 
-  let s = text;
+  const protectedSpans = protectTransformSpans(text);
+  let s = protectedSpans.text;
   for (const rule of RULES) {
     if (rule.register === 'casual' && formal) continue;
     if (rule.register === 'formal-only' && !formal) continue;
@@ -455,7 +492,9 @@ export function applyHumanizeTransforms(text: string, opts: HumanizeTransformOpt
   // Phrase swaps are case-insensitive, so a sentence-initial match ("Delving
   // into ...") can be replaced by a lowercase literal ("examining ...").
   // Re-capitalize every sentence start after the rule pass.
-  s = s.replace(/(?:^|(?<=[.!?]\s))([a-z])/g, (_m, c: string) => c.toUpperCase());
+  s = s.replace(/(?:^|(?<=[.!?]\s))([a-z])/g, (match, c: string, offset: number) => {
+    return NON_SENTENCE_ABBREVIATION.test(s.slice(0, offset)) ? match : c.toUpperCase();
+  });
 
   s = applyCadence(s);
 
@@ -463,8 +502,9 @@ export function applyHumanizeTransforms(text: string, opts: HumanizeTransformOpt
     s = applyAdverbVariationSafe(s, opts.maxAdverbSwaps ?? 2);
   }
 
-  return s
+  s = s
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/[ \t]+([,.;:!?])/g, '$1')
     .trim();
+  return restoreTransformSpans(s, protectedSpans.originals);
 }

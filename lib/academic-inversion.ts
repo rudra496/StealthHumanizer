@@ -29,6 +29,8 @@ import {
   textLooksBroken,
   sentenceLooksBroken,
   digitsPreserved,
+  LATEX_MATH_PATTERN,
+  URL_DOI_PATTERN,
 } from './humanize-transforms';
 
 const GTX_URL = 'https://translate.googleapis.com/translate_a/single';
@@ -75,24 +77,23 @@ async function translateGtx(text: string, sl: string, tl: string, timeoutMs: num
  */
 export function maskAcademicConstructs(text: string): { maskedText: string; tokenMap: Map<string, string> } {
   const tokenMap = new Map<string, string>();
-  let mathCounter = 0;
   let citeCounter = 0;
+  let mathCounter = 0;
 
-  // 1. Mask Display Math: $$...$$ or \[...\]
-  let masked = text.replace(/(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\])/g, (match) => {
+  let masked = text.replace(LATEX_MATH_PATTERN, (match) => {
+    if (/^\$\s*[\d,.]+\s+to\s+\$$/i.test(match)) return match;
     const key = `[MATH_${mathCounter++}]`;
     tokenMap.set(key, match);
     return key;
   });
 
-  // 2. Mask Inline Math: $...$ or \(...\)
-  masked = masked.replace(/(\$[^\$\n]+?\$|\\\([^\n]+?\\\))/g, (match) => {
-    const key = `[MATH_${mathCounter++}]`;
+  masked = masked.replace(URL_DOI_PATTERN, (match) => {
+    const key = `[REF_${citeCounter++}]`;
     tokenMap.set(key, match);
     return key;
   });
 
-  // 3. Mask Citation Brackets: [1], [1, 2], [1-5], [Smith et al., 2024]
+  // Mask Citation Brackets: [1], [1, 2], [1-5], [Smith et al., 2024]
   masked = masked.replace(/\[\s*[\d\w\s,\.\-–—]+\s*\]/g, (match) => {
     // Avoid double-masking already generated tokens
     if (match.startsWith('[MATH_') || match.startsWith('[REF_')) {
@@ -113,11 +114,16 @@ export function maskAcademicConstructs(text: string): { maskedText: string; toke
 export function unmaskAcademicConstructs(text: string, tokenMap: Map<string, string>): string {
   let restored = text;
 
-  // First ensure spaces around bracket tokens so words don't glue to them
+  // Add only missing word boundaries; punctuation-adjacent tokens remain tight.
   tokenMap.forEach((_, key) => {
-    // Remove excessive spacing around brackets introduced by translation, but keep single space
     const escaped = key.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
-    restored = restored.replace(new RegExp(`\\s*${escaped}\\s*`, 'g'), ` ${key} `);
+    restored = restored.replace(new RegExp(escaped, 'g'), (token, offset: number) => {
+      const before = restored[offset - 1] ?? '';
+      const after = restored[offset + token.length] ?? '';
+      const leadingSpace = /[\p{L}\p{N}]/u.test(before) ? ' ' : '';
+      const trailingSpace = /[\p{L}\p{N}]/u.test(after) ? ' ' : '';
+      return `${leadingSpace}${key}${trailingSpace}`;
+    });
   });
 
   // Replace each token literally with its original content
@@ -127,7 +133,7 @@ export function unmaskAcademicConstructs(text: string, tokenMap: Map<string, str
 
   // Clean up any double spaces and tidy punctuation
   return restored
-    .replace(/\s{2,}/g, ' ')
+    .replace(/[ \t]{2,}/g, ' ')
     .replace(/\s+([,.:;?!])/g, '$1')
     .trim();
 }
@@ -276,14 +282,16 @@ async function tryPivot(
       prevLang = nextLang;
     }
     const finalHop = await translateGtx(cur, prevLang, 'en', timeoutMs);
-    const restored = unmaskAcademicConstructs(finalHop, tokenMap);
+    if ([...tokenMap.keys()].some((token) => finalHop.split(token).length - 1 !== 1)) return null;
     // NMT round-trips emit contractions even for formal input — expand them
     // back before the register-sensitive gates.
     let scrubbed = isFormalStyle(style)
-      ? scrubPostTranslationClichés(expandContractions(restored))
-      : scrubPostTranslationClichés(restored);
+      ? scrubPostTranslationClichés(expandContractions(finalHop))
+      : scrubPostTranslationClichés(finalHop);
 
     scrubbed = scrubbed.replace(/[\u200B-\u200D\uFEFF]/g, '');
+    const restored = unmaskAcademicConstructs(scrubbed, tokenMap);
+    scrubbed = restored;
     scrubbed = scrubbed.replace(/\bexploit (?:large|huge|vast|big)?\s*(?:data|datasets)\b/gi, 'use large datasets');
     scrubbed = scrubbed.replace(/\bexploit\b/gi, 'use');
     scrubbed = scrubbed.replace(/\bexploiting\b/gi, 'using');
