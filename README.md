@@ -427,7 +427,7 @@ Read [CONTRIBUTING.md](./CONTRIBUTING.md) for full guidelines.
 
 ### Rudra Sarker
 
-[Portfolio](https://rudra496.github.io/site) &middot;
+[Portfolio](https://rudrasarker.is-a.dev/site/) &middot;
 [GitHub](https://github.com/rudra496) &middot;
 [LinkedIn](https://www.linkedin.com/in/rudrasarker) &middot;
 [Twitter/X](https://x.com/Rudra496)
@@ -444,7 +444,7 @@ QuillBot alternative, Undetectable.ai alternative, StealthWriter alternative, Hi
 
 ## License
 
-[MIT License](./LICENSE) &copy; 2024 Rudra Sarker. Free for personal and commercial use.
+[MIT License](./LICENSE) &copy; 2024–2026 Rudra Sarker. Free for personal and commercial use.
 
 ---
 
