@@ -421,7 +421,7 @@ Read [CONTRIBUTING.md](./CONTRIBUTING.md) for full guidelines.
 
 StealthHumanizer stays free and open source — generating **1,700+ GitHub views (1,050+ unique visitors) every 14 days**, with organic discovery via Google, GitHub, Brave, Bing, ChatGPT, and Perplexity.
 
-Sponsor a discreet **30-day README + web footer placement** (AI tools, dev products, wearables, SaaS) starting at **$150/month**: **[Book a slot / Media Kit →](https://rudrasarker.is-a.dev/site/contact.html#collaborate)**
+Sponsor a discreet **30-day README + web footer placement** (AI tools, dev products, wearables, SaaS) — custom rate card on request: **[Request Media Kit / Book a slot →](https://rudrasarker.is-a.dev/site/contact.html#collaborate)**
 
 ---
 
