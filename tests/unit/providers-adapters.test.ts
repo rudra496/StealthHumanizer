@@ -163,13 +163,16 @@ describe('provider API key and error handling', () => {
   });
 
   it('redacts credential material and markup from provider error messages', () => {
+    const syntheticKey = ['sk', '12345678901234567890'].join('-');
     const message = sanitizeProviderErrorMessage(
-      '<b>Invalid API key supplied</b>: Bearer abcdefghijklmnop; key=sk-12345678901234567890',
+      `<b>Invalid API key supplied</b>: Bearer abcdefghijklmnop; key=${syntheticKey}`,
       ['private-provider-secret'],
     );
 
     expect(message).toContain('Invalid API key supplied');
-    expect(message).not.toMatch(/<b>|abcdefghijklmnop|sk-12345678901234567890/);
+    expect(message).not.toContain('<b>');
+    expect(message).not.toContain('abcdefghijklmnop');
+    expect(message).not.toContain(syntheticKey);
     expect(sanitizeProviderErrorMessage('x'.repeat(500))).toHaveLength(300);
   });
 

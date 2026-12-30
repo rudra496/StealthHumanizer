@@ -799,17 +799,41 @@ export default function Humanizer({ showToast, onGoToSettings, isFirstVisit }: H
     .replace(/'/g, '&#39;');
 
   const getHighlightedText = (fullText: string, sentences: SentenceDetectionResult[]) => {
-    const sorted = [...sentences]
-      .filter(sentence => sentence.text.trim().length > 0 && sentence.score < 60)
-      .sort((a, b) => b.text.length - a.text.length);
-    let html = escapeHtml(fullText);
-    for (const sentence of sorted) {
-      const bgStyle = sentence.score < 35
+    const flagged = sentences.filter(sentence => sentence.text.trim().length > 0 && sentence.score < 60);
+    if (!flagged.length) return escapeHtml(fullText);
+
+    const ranges: Array<{ start: number; end: number; score: number }> = [];
+    const occupied = (s: number, e: number) => ranges.some(r => s < r.end && e > r.start);
+
+    for (const sentence of [...flagged].sort((a, b) => b.text.length - a.text.length)) {
+      let searchFrom = 0;
+      while (searchFrom < fullText.length) {
+        const idx = fullText.indexOf(sentence.text, searchFrom);
+        if (idx === -1) break;
+        const end = idx + sentence.text.length;
+        if (!occupied(idx, end)) {
+          ranges.push({ start: idx, end, score: sentence.score });
+          break;
+        }
+        searchFrom = idx + 1;
+      }
+    }
+
+    if (!ranges.length) return escapeHtml(fullText);
+    ranges.sort((a, b) => a.start - b.start);
+
+    let html = '';
+    let cursor = 0;
+    for (const range of ranges) {
+      if (range.start > cursor) html += escapeHtml(fullText.slice(cursor, range.start));
+      const bgStyle = range.score < 35
         ? 'background:rgba(239,68,68,0.2);border-radius:3px;padding:0 2px;'
         : 'background:rgba(234,179,8,0.2);border-radius:3px;padding:0 2px;';
-      const escapedSentence = escapeHtml(sentence.text);
-      html = html.replace(escapedSentence, `<span style="${bgStyle}" title="AI Score: ${sentence.score}%">${escapedSentence}</span>`);
+      const safeScore = Math.max(0, Math.min(100, Math.round(Number(range.score) || 0)));
+      html += `<span style="${bgStyle}" title="AI Score: ${safeScore}%">${escapeHtml(fullText.slice(range.start, range.end))}</span>`;
+      cursor = range.end;
     }
+    if (cursor < fullText.length) html += escapeHtml(fullText.slice(cursor));
     return html;
   };
 
@@ -1691,7 +1715,7 @@ export default function Humanizer({ showToast, onGoToSettings, isFirstVisit }: H
             </div>
             <div>
               <div className="w-8 h-8 rounded-full bg-accent-500/20 text-accent-400 flex items-center justify-center mx-auto mb-2 text-sm font-bold">2</div>
-              <p>Choose  style, and tone</p>
+              <p>Choose mode, style, and tone</p>
               <p className="text-xs mt-1 text-dark-500">🧑 Humanize is recommended</p>
             </div>
             <div>

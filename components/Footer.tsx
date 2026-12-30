@@ -22,6 +22,14 @@ export default function Footer() {
             <p className="text-dark-400 text-sm leading-relaxed">
               Free, open-source AI text humanizer. Transform AI-generated content into natural, human-like writing with 35 providers.
             </p>
+            <a
+              href="https://rudrasarker.is-a.dev/site/contact.html#collaborate"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 mt-4 px-3 py-1.5 rounded-lg text-xs font-medium bg-accent-500/10 text-accent-300 border border-accent-500/25 hover:bg-accent-500/20 hover:text-white transition-colors"
+            >
+              &#x1f91d; Sponsor this free tool
+            </a>
           </div>
 
           {/* Quick Links */}
@@ -31,6 +39,7 @@ export default function Footer() {
               <li><a href="https://github.com/rudra496/StealthHumanizer" target="_blank" rel="noopener noreferrer" className="text-dark-400 hover:text-accent-400 transition-colors">&#x2b50; Star on GitHub</a></li>
               <li><a href="https://github.com/rudra496/StealthHumanizer/issues" target="_blank" rel="noopener noreferrer" className="text-dark-400 hover:text-accent-400 transition-colors">Report an Issue</a></li>
               <li><a href="https://github.com/rudra496/StealthHumanizer/blob/master/extension/README.md" target="_blank" rel="noopener noreferrer" className="text-dark-400 hover:text-accent-400 transition-colors">Chrome Extension</a></li>
+              <li><a href="https://rudrasarker.is-a.dev/site/contact.html#collaborate" target="_blank" rel="noopener noreferrer" className="text-dark-400 hover:text-accent-400 transition-colors">Sponsor / Partner</a></li>
               <li><a href="mailto:rudrasarker130@gmail.com" className="text-dark-400 hover:text-accent-400 transition-colors">Contact</a></li>
             </ul>
           </div>

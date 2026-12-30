@@ -9,10 +9,16 @@ const humanizerSource = await readFile(new URL('../../components/Humanizer.tsx',
 const manifest = JSON.parse(await readFile(new URL('../../extension/manifest.json', import.meta.url), 'utf8'));
 const localHumanizerSource = await readFile(new URL('../../lib/local-humanizer.ts', import.meta.url), 'utf8');
 
-test('highlight rendering escapes user HTML before using dangerouslySetInnerHTML', () => {
+test('highlight rendering escapes user HTML in single-pass slices before dangerouslySetInnerHTML', () => {
   assert.match(humanizerSource, /const escapeHtml = \(value: string\)/);
-  assert.match(humanizerSource, /let html = escapeHtml\(fullText\)/);
+  assert.match(humanizerSource, /if \(!flagged\.length\) return escapeHtml\(fullText\);/);
+  assert.match(humanizerSource, /if \(!ranges\.length\) return escapeHtml\(fullText\);/);
+  assert.match(humanizerSource, /escapeHtml\(fullText\.slice\(cursor, range\.start\)\)/);
+  assert.match(humanizerSource, /escapeHtml\(fullText\.slice\(range\.start, range\.end\)\)/);
+  assert.match(humanizerSource, /escapeHtml\(fullText\.slice\(cursor\)\)/);
+  assert.match(humanizerSource, /const safeScore = Math\.max\(0, Math\.min\(100, Math\.round\(Number\(range\.score\) \|\| 0\)\)\);/);
   assert.doesNotMatch(humanizerSource, /let html = fullText;/);
+  assert.doesNotMatch(humanizerSource, /html\.replace\(escapedSentence/);
 });
 
 test('browser extension uses least-privilege manifest permissions', () => {
