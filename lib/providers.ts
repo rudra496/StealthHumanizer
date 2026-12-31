@@ -908,12 +908,17 @@ async function openAICompatibleGenerate(
     ? { max_completion_tokens: maxTokens }
     : { max_tokens: maxTokens };
 
+  const hasPplxIntegrationHeader = Object.keys(extras.headers ?? {}).some(
+    (key) => key.toLowerCase() === 'x-pplx-integration',
+  );
+
   const response = await fetchWithRetry(apiUrl, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${apiKey}`,
       ...(apiHost === 'openrouter.ai' && { 'HTTP-Referer': 'https://stealthhumanizer.app' }),
+      ...(apiHost === 'api.perplexity.ai' && !hasPplxIntegrationHeader && { 'X-Pplx-Integration': 'stealthhumanizer' }),
       ...extras.headers,
     },
     body: JSON.stringify({
