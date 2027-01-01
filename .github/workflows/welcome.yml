@@ -2,7 +2,7 @@ name: Welcome New Contributors
 on:
   issues:
     types: [opened]
-  pull_request_target:
+  pull_request:
     types: [opened]
 jobs:
   welcome:
@@ -13,6 +13,7 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/first-interaction@v3
+        continue-on-error: true
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           issue_message: "Thanks for opening your first issue! We'll review it soon."
