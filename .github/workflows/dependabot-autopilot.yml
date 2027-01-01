@@ -22,6 +22,8 @@ permissions:
   pull-requests: write
   issues: write
   actions: read
+  checks: read
+  statuses: read
 
 concurrency:
   group: dep-autopilot
@@ -50,10 +52,8 @@ jobs:
             gh pr review "$num" --repo "$REPO" --approve --body "🤖 Approved by Dependabot Autopilot." 2>/dev/null || true
 
             fails=$( { \
-              gh api "repos/$REPO/commits/$sha/check-runs?per_page=100" \
-                --jq '.check_runs[] | select(.status=="completed") | select(.conclusion=="failure" or .conclusion=="cancelled" or .conclusion=="timed_out") | "\(.name)\t\(.output.title // "")"' ; \
-              gh api "repos/$REPO/commits/$sha/status" \
-                --jq '.statuses[] | select(.state=="failure" or .state=="error") | "\(.context)\t\(.description // "")"' ; \
+              gh api "repos/$REPO/commits/$sha/check-runs?per_page=100" --jq '.check_runs[] | select(.status=="completed") | select(.conclusion=="failure" or .conclusion=="cancelled" or .conclusion=="timed_out") | "\(.name)\t\(.output.title // "")"' | grep -v '"message":' || true ; \
+              gh api "repos/$REPO/commits/$sha/status" --jq '.statuses[] | select(.state=="failure" or .state=="error") | "\(.context)\t\(.description // "")"' | grep -v '"message":' || true ; \
               } 2>/dev/null | grep -viE 'welcome' | grep -viE 'rate[ -]?limit|retry in' || true )
             pending=$(gh api "repos/$REPO/commits/$sha/check-runs?per_page=100" \
               --jq '.check_runs[] | select(.status!="completed") | .name' 2>/dev/null | grep -viE 'welcome' || true )
